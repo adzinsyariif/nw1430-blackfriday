@@ -1,22 +1,23 @@
-// Rendering: the deal grid, the filter bar, the top-deals strip and the
-// per-deal detail panel. Plain DOM building — no framework, no innerHTML
-// templates with unescaped data.
+// Rendering: builds the board's DOM — deal cards, the Top-5 strip, the
+// cross-store comparison strip, the filter bar and the detail panel.
+// Everything is built with DOM calls (no innerHTML templates), so what the
+// code says is exactly what renders.
 
 import { VERDICTS } from "./data.js";
-import { checkedLabel, dealScore, discountPct, money, saving } from "./deals.js";
+import { checkedLabel, dealScore, discountPct, money, saving, sourceName } from "./score.js";
 import { DISCOUNT_FLOORS, SORTS, activeFilterCount } from "./filters.js";
+import { isCheapest, rivalsOf } from "./compare.js";
 
-function el(tag, cls, text) {
-  const n = document.createElement(tag);
-  if (cls) n.className = cls;
-  if (text != null) n.textContent = text;
-  return n;
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
 function verdictChip(deal) {
   const v = VERDICTS[deal.verdict];
   const chip = el("span", `chip verdict-${v.tone}`, v.label);
-  chip.title = deal.evidence;
   return chip;
 }
 
@@ -28,205 +29,214 @@ function priceRow(deal) {
   return row;
 }
 
-export function dealCard(deal, onOpen) {
+function storeLink(deal, className) {
+  const a = el("a", className, `View at ${deal.store} →`);
+  a.href = deal.url;
+  a.target = "_blank";
+  a.rel = "noopener";
+  return a;
+}
+
+// One deal card. `all` is the full board (for cross-store flags), `onOpen`
+// opens the detail panel for the deal.
+export function dealCard(deal, all, onOpen) {
   const card = el("article", "card");
-  const top = el("div", "card-top");
-  top.append(el("span", "card-cat", deal.category));
-  top.append(el("span", "card-score", `Score ${dealScore(deal)}`));
-  card.append(top);
 
-  const title = el("h3", "card-title");
-  const titleBtn = el("button", "card-title-btn", deal.title);
+  const head = el("div", "card-head");
+  head.append(el("span", "card-cat", deal.category));
+  const score = el("span", "score", `Score ${dealScore(deal)}`);
+  score.title = "0–100: discount depth + dollar saving + verdict";
+  head.append(score);
+  card.append(head);
+
+  const titleBtn = el("button", "card-title", deal.title);
   titleBtn.type = "button";
-  titleBtn.addEventListener("click", () => onOpen(deal.id));
-  title.append(titleBtn);
-  card.append(title);
+  titleBtn.addEventListener("click", () => onOpen(deal));
+  card.append(titleBtn);
 
-  card.append(el("p", "card-store", `at ${deal.store}`));
+  card.append(el("p", "card-store", deal.store));
   card.append(priceRow(deal));
   card.append(el("p", "card-save", `You save ${money(saving(deal))}`));
 
   const chips = el("div", "card-chips");
   chips.append(verdictChip(deal));
-  if (deal.tag) chips.append(el("span", "chip chip-tag", deal.tag));
+  if (isCheapest(deal, all)) chips.append(el("span", "chip cheapest", "Cheapest store"));
   card.append(chips);
 
   card.append(el("p", "card-evidence", deal.evidence));
 
+  const rivals = rivalsOf(deal, all);
+  if (rivals.length > 0) {
+    const line = rivals
+      .map((r) => `${money(r.price)} at ${r.store}`)
+      .join(" · ");
+    card.append(el("p", "card-rivals", `Same product: ${line}`));
+  }
+  if (deal.note) card.append(el("p", "card-note", deal.note));
+  card.append(el("p", "card-source", `Source: ${sourceName(deal)}`));
+
   const foot = el("div", "card-foot");
   foot.append(el("span", "card-checked", checkedLabel(deal.checked)));
-  const link = el("a", "card-link", `View at ${deal.store} →`);
-  link.href = deal.url;
-  link.target = "_blank";
-  link.rel = "noopener noreferrer";
-  foot.append(link);
+  foot.append(storeLink(deal, "card-link"));
   card.append(foot);
+
   return card;
 }
 
-export function renderGrid(container, deals, onOpen) {
+export function renderGrid(container, shown, all, onOpen) {
   container.replaceChildren();
-  if (!deals.length) {
+  if (shown.length === 0) {
     const empty = el("div", "empty");
-    empty.append(el("h3", null, "No deals match those filters"));
-    empty.append(el("p", null, "Try a different category, store or discount floor — or clear the search."));
+    empty.append(el("h3", "", "No deals match those filters"));
+    empty.append(el("p", "", "Loosen the discount floor or clear the search to see the whole board again."));
     container.append(empty);
     return;
   }
-  for (const d of deals) container.append(dealCard(d, onOpen));
+  for (const deal of shown) container.append(dealCard(deal, all, onOpen));
 }
 
-export function renderTopStrip(container, deals, onOpen) {
+export function renderTopStrip(container, all, onOpen) {
   container.replaceChildren();
-  const top = [...deals].sort((a, b) => dealScore(b) - dealScore(a)).slice(0, 5);
-  for (const d of top) {
+  const top = [...all].sort((a, b) => dealScore(b) - dealScore(a)).slice(0, 5);
+  top.forEach((deal, i) => {
     const item = el("button", "top-item");
     item.type = "button";
-    item.addEventListener("click", () => onOpen(d.id));
-    item.append(el("span", "top-score", String(dealScore(d))));
-    const mid = el("span", "top-mid");
-    mid.append(el("span", "top-title", d.title));
-    mid.append(el("span", "top-sub", `${d.store} · −${discountPct(d)}%`));
-    item.append(mid);
-    item.append(el("span", "top-price", money(d.price)));
+    item.addEventListener("click", () => onOpen(deal));
+    item.append(el("span", "top-rank", `#${i + 1}`));
+    item.append(el("span", "top-name", deal.title));
+    item.append(el("span", "top-price", `${money(deal.price)} · −${discountPct(deal)}%`));
+    item.append(el("span", "top-store", deal.store));
     container.append(item);
+  });
+}
+
+// "Same product, different stores": one mini-card per cross-store group,
+// cheapest store flagged, others priced against it.
+export function renderCompare(container, groups, onOpen) {
+  container.replaceChildren();
+  for (const group of groups) {
+    const box = el("div", "compare-box");
+    const titleBtn = el("button", "compare-title", group.title);
+    titleBtn.type = "button";
+    titleBtn.addEventListener("click", () => onOpen(group.cheapest));
+    box.append(titleBtn);
+    const list = el("ul", "compare-list");
+    for (const member of group.members) {
+      const row = el("li", member.id === group.cheapest.id ? "compare-row is-cheapest" : "compare-row");
+      row.append(el("span", "compare-store", member.store));
+      row.append(el("span", "compare-price", money(member.price)));
+      if (member.id === group.cheapest.id) {
+        row.append(el("span", "compare-flag", "Cheapest"));
+      } else {
+        row.append(el("span", "compare-delta", `+${money(member.price - group.cheapest.price)}`));
+      }
+      list.append(row);
+    }
+    box.append(list);
+    container.append(box);
   }
 }
 
-function selectField(labelText, id, options, value, onChange) {
+function selectField(label, value, options, onChange) {
   const wrap = el("label", "field");
-  wrap.append(el("span", "field-label", labelText));
-  const sel = el("select", "field-input");
-  sel.id = id;
+  wrap.append(el("span", "field-label", label));
+  const select = el("select", "field-input");
   for (const opt of options) {
-    const o = el("option", null, opt.label);
-    o.value = opt.value;
-    if (opt.value === value) o.selected = true;
-    sel.append(o);
+    const option = el("option", "", opt.label);
+    option.value = opt.value;
+    if (opt.value === value) option.selected = true;
+    select.append(option);
   }
-  sel.addEventListener("change", () => onChange(sel.value));
-  wrap.append(sel);
+  select.addEventListener("change", () => onChange(select.value));
+  wrap.append(select);
   return wrap;
 }
 
-export function renderFilterBar(container, state, categories, stores, handlers) {
+export function renderFilterBar(container, state, facets, onChange) {
   container.replaceChildren();
 
   const searchWrap = el("label", "field field-search");
-  searchWrap.append(el("span", "field-label", "Search deals"));
-  const input = el("input", "field-input");
-  input.id = "search-input";
-  input.type = "search";
-  input.placeholder = "Try “Sony”, “TV”, “air fryer”…";
-  input.value = state.q;
-  input.addEventListener("input", () => handlers.onSearch(input.value));
-  searchWrap.append(input);
+  searchWrap.append(el("span", "field-label", "Search"));
+  const search = el("input", "field-input");
+  search.type = "search";
+  search.placeholder = "Product, store or category…";
+  search.value = state.q;
+  search.addEventListener("input", () => onChange({ q: search.value }));
+  searchWrap.append(search);
   container.append(searchWrap);
 
-  container.append(
-    selectField(
-      "Category",
-      "filter-category",
-      [{ value: "All", label: "All categories" }, ...categories.map((c) => ({ value: c, label: c }))],
-      state.category,
-      handlers.onCategory,
-    ),
-  );
-  container.append(
-    selectField(
-      "Store",
-      "filter-store",
-      [{ value: "All", label: "All stores" }, ...stores.map((s) => ({ value: s, label: s }))],
-      state.store,
-      handlers.onStore,
-    ),
-  );
-  container.append(
-    selectField(
-      "Min. discount",
-      "filter-discount",
-      DISCOUNT_FLOORS.map((f) => ({ value: String(f), label: f === 0 ? "Any discount" : `${f}% off or more` })),
-      String(state.minDiscount),
-      (v) => handlers.onMinDiscount(Number(v)),
-    ),
-  );
-  container.append(
-    selectField(
-      "Deal quality",
-      "filter-verdict",
-      [
-        { value: "All", label: "Any quality" },
-        { value: "new-low", label: "New low only" },
-        { value: "strong", label: "Strong deals" },
-        { value: "routine", label: "Routine sales" },
-        { value: "inflated", label: "Inflated “was”" },
-      ],
-      state.verdict,
-      handlers.onVerdict,
-    ),
-  );
-  container.append(
-    selectField(
-      "Sort by",
-      "filter-sort",
-      Object.entries(SORTS).map(([value, s]) => ({ value, label: s.label })),
-      state.sort,
-      handlers.onSort,
-    ),
-  );
+  container.append(selectField("Category", state.cat,
+    [{ value: "", label: "All categories" }, ...facets.categories.map((c) => ({ value: c, label: c }))],
+    (v) => onChange({ cat: v })));
+  container.append(selectField("Store", state.store,
+    [{ value: "", label: "All stores" }, ...facets.stores.map((s) => ({ value: s, label: s }))],
+    (v) => onChange({ store: v })));
+  container.append(selectField("Discount at least", String(state.min),
+    DISCOUNT_FLOORS.map((n) => ({ value: String(n), label: n === 0 ? "Any discount" : `${n}%+ off` })),
+    (v) => onChange({ min: Number(v) || 0 })));
+  container.append(selectField("Deal quality", state.verdict,
+    [{ value: "", label: "Any quality" },
+     ...Object.entries(VERDICTS).map(([k, v]) => ({ value: k, label: v.label }))],
+    (v) => onChange({ verdict: v })));
+  container.append(selectField("Sort by", state.sort,
+    Object.entries(SORTS).map(([k, v]) => ({ value: k, label: v.label })),
+    (v) => onChange({ sort: v })));
 
-  const clear = el("button", "clear-btn", `Clear filters${activeFilterCount(state) ? ` (${activeFilterCount(state)})` : ""}`);
-  clear.type = "button";
-  clear.id = "clear-filters";
-  clear.addEventListener("click", handlers.onClear);
-  container.append(clear);
+  const n = activeFilterCount(state);
+  if (n > 0) {
+    const clear = el("button", "clear-filters", `Clear filters (${n})`);
+    clear.type = "button";
+    clear.addEventListener("click", () =>
+      onChange({ q: "", cat: "", store: "", min: 0, verdict: "" }));
+    container.append(clear);
+  }
 }
 
-export function renderDetail(container, deal, onClose) {
+export function renderDetail(container, deal, all, onClose) {
   container.replaceChildren();
   if (!deal) {
     container.hidden = true;
     return;
   }
   container.hidden = false;
-  const box = el("div", "detail-box");
-  const close = el("button", "detail-close", "✕ Close");
+  const panel = el("div", "detail-panel");
+
+  const head = el("div", "detail-head");
+  head.append(el("span", "card-cat", `${deal.category} · ${deal.store}`));
+  const close = el("button", "detail-close", "Close ×");
   close.type = "button";
   close.addEventListener("click", onClose);
-  box.append(close);
+  head.append(close);
+  panel.append(head);
 
-  box.append(el("p", "detail-cat", `${deal.category} · ${deal.store}`));
-  box.append(el("h2", "detail-title", deal.title));
-  box.append(priceRow(deal));
+  panel.append(el("h2", "detail-title", deal.title));
+  panel.append(priceRow(deal));
 
   const facts = el("dl", "detail-facts");
-  const rows = [
-    ["Sale price", money(deal.price)],
-    ["Usual price", money(deal.was)],
-    ["Discount", `${discountPct(deal)}% off — you save ${money(saving(deal))}`],
-    ["Deal score", `${dealScore(deal)} / 100`],
-    ["Is it really a deal?", `${VERDICTS[deal.verdict].label} — ${deal.evidence}`],
-    ["Price checked", checkedLabel(deal.checked).replace("Checked ", "")],
-    ["Where the price was read", deal.source],
-  ];
-  for (const [k, v] of rows) {
-    facts.append(el("dt", null, k));
-    facts.append(el("dd", null, v));
+  const fact = (term, value) => {
+    facts.append(el("dt", "", term));
+    facts.append(el("dd", "", value));
+  };
+  fact("Sale price", money(deal.price));
+  fact("Usual price", money(deal.was));
+  fact("Discount", `${discountPct(deal)}% — you save ${money(saving(deal))}`);
+  fact("Deal score", `${dealScore(deal)} / 100`);
+  fact("Verdict", `${VERDICTS[deal.verdict].label} — ${deal.evidence}`);
+  const rivals = rivalsOf(deal, all);
+  if (rivals.length > 0) {
+    const line = rivals.map((r) => `${money(r.price)} at ${r.store}`).join(" · ");
+    fact("Same product elsewhere", isCheapest(deal, all)
+      ? `This is the cheapest store. Also: ${line}`
+      : line);
   }
-  box.append(facts);
+  if (deal.note) fact("Condition", deal.note);
+  fact("Price checked", checkedLabel(deal.checked));
+  fact("Source", deal.source);
+  panel.append(facts);
 
-  const cta = el("a", "detail-cta", `Open this deal at ${deal.store} →`);
-  cta.href = deal.url;
-  cta.target = "_blank";
-  cta.rel = "noopener noreferrer";
-  box.append(cta);
-  box.append(
-    el(
-      "p",
-      "detail-note",
-      "Prices move fast during Black Friday week — the store page is the final word. " +
-        "The link opens the store's search for this exact product.",
-    ),
-  );
-  container.append(box);
+  panel.append(storeLink(deal, "detail-cta"));
+  panel.append(el("p", "detail-note",
+    "Prices move fast during Black Friday week — the store link opens the current price for this product."));
+
+  container.append(panel);
 }

@@ -1,77 +1,78 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>FridayFinds — Black Friday &amp; Cyber Monday Deal Finder</title>
-<meta name="description" content="A checked board of Black Friday and Cyber Monday deals: real products, real stores, sale price vs usual price, when each price was checked, and an honest verdict on whether each deal is really a deal.">
-<link rel="icon" href="data:,">
+<title>DealProof — Black Friday deals, checked</title>
+<meta name="description" content="A Black Friday deal finder where every price is checked against a named source, every discount shows its work, and the same product is compared across stores.">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="main.js"></script>
 </head>
 <body>
 <header class="site-header">
   <div class="wrap">
-    <p class="brand">Friday<span>Finds</span></p>
-    <h1 class="tagline">Black Friday deals, checked — not just listed.</h1>
-    <p class="lede">
-      Every deal below was found and price-checked on <strong>27 November 2026</strong> against a
-      named source. Each card shows the sale price, the usual price, the discount, when the price
-      was read, and a verdict on whether the saving is real.
-    </p>
-    <p class="board-meta" id="board-meta"></p>
+    <p class="brand">Deal<span class="brand-accent">Proof</span></p>
+    <h1>Black Friday deals, with the receipts.</h1>
+    <p class="lede">Every price below was read from a named source on the day shown, every discount
+      is computed from the two prices printed next to it, and where the same product is on sale at
+      more than one store, the cheapest store is flagged. Deals whose “was” price looks padded are
+      called out, not hidden.</p>
+    <p id="board-meta" class="board-meta"></p>
   </div>
 </header>
 
 <main class="wrap">
-  <section class="top-section" aria-label="Top deals by score">
-    <h2 class="section-title">Top 5 by deal score</h2>
-    <div class="top-strip" id="top-strip"></div>
+  <section aria-labelledby="top-heading">
+    <h2 id="top-heading" class="section-title">Top 5 by deal score</h2>
+    <div id="top-strip" class="top-strip"></div>
   </section>
 
-  <section class="detail-section" id="deal-detail" hidden aria-label="Deal details"></section>
+  <section id="deal-detail" class="detail" hidden></section>
 
-  <section aria-label="Find deals">
-    <h2 class="section-title">Find your deal</h2>
-    <div class="filter-bar" id="filter-bar"></div>
-    <p class="result-count" id="result-count" role="status"></p>
-    <div class="deal-grid" id="deal-grid"></div>
+  <section aria-labelledby="board-heading">
+    <h2 id="board-heading" class="section-title">The board</h2>
+    <div id="filter-bar" class="filter-bar"></div>
+    <p id="result-count" class="result-count" role="status"></p>
+    <div id="deal-grid" class="deal-grid"></div>
   </section>
 
-  <section class="how" aria-label="How to read this board">
-    <h2 class="section-title">How to read the verdicts</h2>
-    <div class="how-grid">
-      <div class="how-card">
-        <p class="chip verdict-low">New low</p>
-        <p>The source reports this as a record or all-time low price. If you need it, buy it.</p>
+  <section aria-labelledby="compare-heading">
+    <h2 id="compare-heading" class="section-title">Same product, different stores</h2>
+    <p class="section-sub">Seven products are on sale at more than one store this week. The cheapest
+      store is flagged; the others show how much more they charge for the identical product.</p>
+    <div id="compare-strip" class="compare-strip"></div>
+  </section>
+
+  <section aria-labelledby="verdicts-heading">
+    <h2 id="verdicts-heading" class="section-title">How to read the verdicts</h2>
+    <div class="verdict-cards">
+      <div class="verdict-card verdict-low">
+        <h3>New low</h3>
+        <p>The source calls this a record or all-time low price. If you wanted the product anyway, this is the week.</p>
       </div>
-      <div class="how-card">
-        <p class="chip verdict-strong">Strong deal</p>
-        <p>A deep, genuine cut against the usual price. Worth acting on during sale week.</p>
+      <div class="verdict-card verdict-strong">
+        <h3>Strong deal</h3>
+        <p>A deep cut against the usual price — worth acting on before the sale ends.</p>
       </div>
-      <div class="how-card">
-        <p class="chip verdict-routine">Routine sale</p>
-        <p>A fair price, but one that comes back at most sales. No rush unless you need it now.</p>
+      <div class="verdict-card verdict-routine">
+        <h3>Routine sale</h3>
+        <p>A fair sale price, but one that comes back at most sales. No rush; no regret either.</p>
       </div>
-      <div class="how-card">
-        <p class="chip verdict-inflated">Inflated “was”</p>
-        <p>The “was” price looks padded, so the percentage flatters. Judge by the sale price alone.</p>
+      <div class="verdict-card verdict-inflated">
+        <h3>Inflated “was”</h3>
+        <p>The struck-through price looks padded, so the percentage flatters. Judge the sale price on its own.</p>
       </div>
     </div>
-    <p class="how-note">
-      The <strong>deal score</strong> (0–100) blends discount depth, dollar saving and the verdict,
-      so the best genuine bargains float to the top. Store links open the store's own search for
-      the exact product. Prices were checked on 27 November 2026 and can change — the store page
-      is always the final word.
-    </p>
   </section>
 </main>
 
 <footer class="site-footer">
   <div class="wrap">
-    <p>FridayFinds — an independent deal board. Not affiliated with any store listed.
-    Prices checked 27 Nov 2026; see each deal for its source.</p>
+    <p>DealProof — a static board with zero network requests: every deal, price and check time on this
+      page ships inside the page itself. Prices were checked on 28 November 2026; stores change them
+      without notice, so the store link always shows the current price.</p>
   </div>
 </footer>
+
+<script type="module" src="app.js"></script>
 </body>
 </html>
